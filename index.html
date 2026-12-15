@@ -45,7 +45,7 @@ h1,h2{font-family:var(--display);text-wrap:balance;margin:0}
 /* 位階パネル */
 .rank{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center}
 .seal{grid-row:span 3;width:64px;height:64px;border-radius:10px;background:var(--shu);color:#fff;font-family:var(--display);font-weight:800;display:grid;place-items:center;font-size:1.05rem;line-height:1.1;text-align:center;padding:4px}
-.seal.mid{font-size:.9rem}
+.seal.mid{font-size:.8rem;letter-spacing:-.02em}
 .seal.long{font-size:.85rem}
 .rank h1{font-size:1.6rem;line-height:1.2}
 .bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
@@ -201,8 +201,12 @@ S.subject = SUBJ; if(!S.unitsBy) S.unitsBy = {};
 const SEASON_DAYS = 14;
 const EPOCH = Date.UTC(2026,10,16); // 2026/11/16(月)から数える
 const THEMES = [
-  { name:"会社の役職", ranks:["内定者","新入社員","一般社員","主任","係長補佐","係長","課長補佐","課長代理","課長","次長","部長代理","部長","本部長","執行役員","取締役","常務取締役","専務取締役","社長","会長"] },
+  // 律令の位階と、その位階に相当する官職（官位相当制）。「位階　官職」の形で持つ
+  { name:"律令の位階", ranks:["無位　任官前","従八位下　少目","従八位上　大目","正八位上　掾","従七位上　少外記","正七位上　大外記",
+    "従六位下　下国守","正六位下　中国守","従五位下　少納言","正五位下　近衛少将","従四位下　近衛中将","従四位上　左大弁",
+    "正四位下　式部卿","従三位　中納言","正三位　大納言","従二位　右大臣","正二位　左大臣","従一位　太政大臣","正一位　太政大臣"] },
 ];
+const sealText = name => name.split("　")[0];   // 判子には位階だけを入れる
 function seasonNow(){
   const n = Math.floor((Date.now() - EPOCH) / (SEASON_DAYS*DAY));
   const end = EPOCH + (n+1)*SEASON_DAYS*DAY;
@@ -387,7 +391,7 @@ function home(){
   const pct = r.max ? 100 : Math.round(r.rest/r.next*100);
   app.innerHTML = `${typeof installHint==="function"?installHint():""}
   <section class="card rank">
-    <div class="seal ${r.name.length>=5?"long":r.name.length>=4?"mid":""}">${r.name.length>=5?esc(r.name.slice(0,2))+"<br>"+esc(r.name.slice(2)):esc(r.name)}</div>
+    <div class="seal ${sealText(r.name).length>=4?"mid":""}">${esc(sealText(r.name))}</div>
     <div class="season"><span>第${sn.id+1}シーズン「${esc(sn.theme.name)}」</span><span>あと${sn.daysLeft}日</span></div>
     <h1>${esc(r.name)}</h1>
     <div>
