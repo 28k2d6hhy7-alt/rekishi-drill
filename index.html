@@ -122,6 +122,18 @@ h2{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
 .combo.pop b{display:inline-block;animation:cpop .45s cubic-bezier(.2,1.8,.4,1)}
 @keyframes cpop{0%{transform:scale(.4)}60%{transform:scale(1.4)}100%{transform:none}}
 .combo.hot b{filter:drop-shadow(0 0 6px rgba(232,179,58,.9))}
+.rankhud{position:relative;display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.rseal{flex:none;width:40px;height:40px;border-radius:8px;background:#c8402c;color:#fff;font-family:var(--display);font-weight:800;display:grid;place-items:center;font-size:.8rem;line-height:1.05;text-align:center}
+.rseal.mid{font-size:.62rem}
+.rseal.stamp{animation:stamp .6s cubic-bezier(.2,1.6,.4,1)}
+.rinfo{flex:1;min-width:0}
+.rname{font-family:var(--display);font-weight:800;font-size:.95rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rbar{position:relative;height:10px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:3px}
+.rbar i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,var(--ai),#5a7bd0);border-radius:99px;transition:width .3s cubic-bezier(.2,.9,.3,1.25)}
+.rbar.glow{animation:rglow .45s ease-out}
+@keyframes rglow{0%{box-shadow:0 0 0 0 rgba(255,214,120,0)}30%{box-shadow:0 0 12px 3px rgba(255,214,120,.85)}100%{box-shadow:0 0 0 0 rgba(255,214,120,0)}}
+.rpromo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:62;pointer-events:none;background:#c8402c;color:#fff;font-family:var(--display);font-weight:800;font-size:1.05rem;padding:6px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(200,64,44,.45);white-space:nowrap;animation:rpromo 1.6s cubic-bezier(.2,1.5,.4,1) forwards}
+@keyframes rpromo{0%{transform:translate(-50%,-80%) scale(.5);opacity:0}15%{transform:translate(-50%,-50%) scale(1.1);opacity:1}25%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%)}}
 .gainchip{font-size:.8rem;font-weight:700;color:var(--ok);background:var(--okbg);border-radius:99px;padding:2px 10px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .gainchip.bump{animation:bump .35s cubic-bezier(.2,1.8,.4,1)}
 @keyframes bump{50%{transform:scale(1.18)}}
@@ -412,7 +424,7 @@ new MutationObserver(()=>{
   const split = document.createElement("div"), main = document.createElement("div"), side = document.createElement("div");
   split.className = "split"; main.className = "qmain"; side.className = "qside";
   [...app.children].forEach(el=>{
-    if(el.matches(".qhead") || (el.tagName==="H2" && !main.children.length)) return;   // 上の見出しはそのまま
+    if(el.matches(".qhead, .rankhud") || (el.tagName==="H2" && !main.children.length)) return;   // 上の見出しはそのまま
     (el.matches(SIDE) ? side : main).appendChild(el);
   });
   split.append(main, side); app.appendChild(split);
@@ -480,7 +492,9 @@ function home(){
 
 /* セッション */
 let SES = null;
-const newSes = (mode, qs) => ({ mode, qs, i:0, correct:0, answered:0, xp:0, mainLen:qs.length, retry:[], retried:false });
+// shown：位階のゲージにもう届いた経験値（光の粒が届くたびに増える）／hudLv：ゲージに表示している位
+const newSes = (mode, qs) => ({ mode, qs, i:0, correct:0, answered:0, xp:0, mainLen:qs.length, retry:[], retried:false,
+  shown:0, hudLv: rankOf(S.seasonXp, seasonNow().theme).lv });
 function start(mode){
   const m = MODES[mode];
   if(!m.ids().length){ const u=document.getElementById("umsg"); if(u) u.textContent = `この範囲・重要度では「${m.name}」の問題がありません。範囲か重要度を変えてください。`; return }
@@ -489,13 +503,22 @@ function start(mode){
   next();
 }
 const sesTitle = () => MODES[SES.mode].name;
+// 問題画面の上の、位階のゲージ（判子・位階と官職・ゲージ・コンボ）
+function rankHud(){
+  const r = rankOf(S.seasonXp + SES.shown, seasonNow().theme), n = SES.combo || 0;
+  return `<div class="rankhud" id="rankhud">
+    <div class="rseal ${sealText(r.name).length>=4?"mid":""}" id="rseal">${esc(sealText(r.name))}</div>
+    <div class="rinfo"><div class="rname" id="rname">${esc(r.name)}</div>
+      <div class="rbar" id="rbar"><i id="rfill" style="width:${r.max?100:r.rest/r.next*100}%"></i></div></div>
+    <span class="combo ${n>=2?"on":""} ${n>=5?"hot":""}" id="combo"><b>${n}</b><small>COMBO</small></span></div>`;
+}
 function header(){
   const it = SES.qs[SES.i];
   return `<div class="qhead"><button class="ghost" id="quit">やめる</button>
   <div class="prog bar"><i style="width:${SES.i/SES.qs.length*100}%"></i></div>
   <span>${SES.i+1}/${SES.qs.length}</span>${soundBtn()}${fontBtn()}</div>
-  <h2>${esc(sesTitle())}${isRetry()?`<span class="retry">もう一度</span>`:""}
-    <span class="hudbox"><span class="combo ${(SES.combo||0)>=2?"on":""} ${(SES.combo||0)>=5?"hot":""}" id="combo"><b>${SES.combo||0}</b><small>COMBO</small></span><span class="gainchip" id="gain">獲得 ${SES.xp.toLocaleString()}</span></span></h2>`;
+  ${rankHud()}
+  <h2>${esc(sesTitle())}${isRetry()?`<span class="retry">もう一度</span>`:""}</h2>`;
 }
 // 途中でやめても、それまでの経験値は受け取れる
 function bindQuit(){ document.getElementById("quit").onclick = ()=>{ clearTimer(); save(); SES.answered ? finish() : home() } }
@@ -600,25 +623,73 @@ function fxTick(){
       ctx.moveTo(0,-r); ctx.lineTo(-r*.18,-r*.75); ctx.lineTo(r*.18,-r*.75); ctx.closePath(); ctx.fill() }
     ctx.restore();
   }
-  if(fxParts.length) requestAnimationFrame(fxTick); else { fxRun = false; ctx.clearRect(0,0,innerWidth,innerHeight) }
+  drawOrbs(ctx);
+  if(fxParts.length || orbs.length) requestAnimationFrame(fxTick); else { fxRun = false; ctx.clearRect(0,0,innerWidth,innerHeight) }
 }
-// 経験値の数字が、押したところから上の「獲得」の数字へ飛んでいく
-function flyXP(x0, y0, amount, crit){
-  const chip = document.getElementById("gain");
-  if(!chip || REDUCED) return Promise.resolve();
-  const t = chip.getBoundingClientRect(), x1 = t.left + t.width/2 - 20, y1 = t.top - 4;
+/* やわらかい光の粒：経験値の量に応じた数が、押したところから位階のゲージへ飛んでいく。
+   1粒届くごとにゲージが少しずつ伸び、満タンになればその場で昇進する */
+let orbs = [];
+function sendOrbs(x0, y0, gain, crit){
+  if(!document.getElementById("rbar") || REDUCED){ addShown(gain); return }
+  const n = Math.max(3, Math.min(24, Math.round(gain/20)));
+  const base = Math.floor(gain/n); let rest = gain - base*n;
+  for(let i=0;i<n;i++){
+    const share = base + (rest-- > 0 ? 1 : 0);
+    const sx = x0 + (Math.random()-.5)*50, sy = y0 + (Math.random()-.5)*30;
+    orbs.push({ sx, sy, cx: sx + (Math.random()-.5)*220, cy: Math.min(sy, y0) - 60 - Math.random()*120,
+      t: -i*2.6, dur: 34 + Math.random()*16, r: 8 + Math.random()*5, crit, share, done:false });
+  }
+  if(!fxRun){ fxRun = true; requestAnimationFrame(fxTick) }
+}
+function drawOrbs(ctx){
+  if(!orbs.length) return;
+  const fill = document.getElementById("rfill"), bar = document.getElementById("rbar");
+  const tr = fill && bar ? (()=>{ const f = fill.getBoundingClientRect(), b = bar.getBoundingClientRect(); return { x: Math.max(b.left+6, f.right - 4), y: b.top + b.height/2 } })() : null;
+  orbs = orbs.filter(o=>!o.done);
+  for(const o of orbs){
+    o.t++; if(o.t < 0) continue;
+    const k = Math.min(1, o.t/o.dur), e = k<.5 ? 2*k*k : 1 - Math.pow(-2*k+2, 2)/2;
+    const tx = tr ? tr.x : o.sx, ty = tr ? tr.y : o.sy - 200;
+    const x = (1-e)*(1-e)*o.sx + 2*(1-e)*e*o.cx + e*e*tx, y = (1-e)*(1-e)*o.sy + 2*(1-e)*e*o.cy + e*e*ty;
+    const r = o.r * (k < .15 ? k/.15 : 1 - .35*k);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r*2.6);
+    const c = o.crit ? "250,170,40" : "246,190,80";   // 白い画面でも見えるよう、やわらかな金色に
+    g.addColorStop(0, `rgba(255,255,250,1)`); g.addColorStop(.22, `rgba(255,232,170,.95)`); g.addColorStop(.5, `rgba(${c},.55)`); g.addColorStop(1, `rgba(${c},0)`);
+    ctx.globalAlpha = 1; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r*2.6, 0, Math.PI*2); ctx.fill();
+    if(k >= 1){ o.done = true; addShown(o.share); if(tr) sparkle(tr.x, tr.y) }
+  }
+}
+function sparkle(x, y){
+  for(let i=0;i<3;i++){ const a = Math.random()*Math.PI*2, sp = 1.5 + Math.random()*2.5;
+    fxParts.push({ x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 1, r:3+Math.random()*2, rot:0, vr:.2, c:"#fff3c4", star:true, life:0, max:18, sway:0 }) }
+}
+// ゲージに経験値を足す。満タンを超えたら、その場で昇進
+function addShown(v){
+  if(!SES) return;
+  SES.shown = Math.min(SES.xp, SES.shown + v);
+  const r = rankOf(S.seasonXp + SES.shown, seasonNow().theme);
+  const fill = document.getElementById("rfill"), bar = document.getElementById("rbar");
+  if(fill) fill.style.width = (r.max ? 100 : r.rest/r.next*100) + "%";
+  if(bar){ bar.classList.remove("glow"); void bar.offsetWidth; bar.classList.add("glow") }
+  if(r.lv > SES.hudLv){
+    SES.hudLv = r.lv; SES.promotedLive = true;
+    const seal = document.getElementById("rseal"), name = document.getElementById("rname"), box = document.getElementById("rankhud");
+    if(seal){ seal.textContent = sealText(r.name); seal.className = "rseal " + (sealText(r.name).length>=4 ? "mid" : ""); void seal.offsetWidth; seal.classList.add("stamp") }
+    if(name) name.textContent = r.name;
+    if(box){
+      const p = document.createElement("div"); p.className = "rpromo"; p.textContent = `${r.name} に昇進！`; box.appendChild(p); setTimeout(()=>p.remove(), 1700);
+      const b = (seal || box).getBoundingClientRect(); burst(b.left + b.width/2, b.top + b.height/2, 70, true);
+    }
+    sndLevel(); edgeGlow(); buzz([20,40,30]);
+  }
+}
+// 「+120」の数字は、押したところでポンと出て、ふわっと消える
+function popXP(x, y, amount, crit){
+  if(REDUCED) return;
   const el = document.createElement("div"); el.className = "float" + (crit?" crit":""); el.textContent = "+" + amount;
-  document.body.appendChild(el);
-  return new Promise(res=>{
-    const t0 = performance.now(), D = 620;
-    (function step(now){
-      const k = Math.min(1,(now-t0)/D), e = k<.25 ? 0 : (k-.25)/.75, ee = e*e*(3-2*e);
-      const pop = k<.25 ? 1 + .35*Math.sin(k/.25*Math.PI) : 1 - .45*ee;
-      const x = x0 + (x1-x0)*ee, y = y0 - 30 + (y1-y0+30)*ee - Math.sin(ee*Math.PI)*50 - (k<.25 ? k*40 : 10);
-      el.style.transform = `translate(${x}px,${y}px) scale(${pop})`; el.style.opacity = k>.9 ? (1-k)*10 : 1;
-      if(k<1) requestAnimationFrame(step); else { el.remove(); res() }
-    })(t0);
-  });
+  el.style.transform = `translate(${x - 30}px,${y - 46}px)`; document.body.appendChild(el);
+  el.animate([{ transform:`translate(${x-30}px,${y-36}px) scale(.5)`, opacity:0 }, { transform:`translate(${x-30}px,${y-56}px) scale(1.15)`, opacity:1, offset:.25 },
+    { transform:`translate(${x-30}px,${y-80}px) scale(1)`, opacity:0 }], { duration:850, easing:"cubic-bezier(.2,.9,.3,1)" }).onfinish = ()=>el.remove();
 }
 function fxTag(x, y, text){
   const el = document.createElement("div"); el.className = "fxtag"; el.textContent = text;
@@ -626,11 +697,10 @@ function fxTag(x, y, text){
 }
 function edgeGlow(){ const e = document.getElementById("edge"); if(!e) return; e.classList.remove("go"); void e.offsetWidth; e.classList.add("go") }
 function hud(pop){
-  const c = document.getElementById("combo"), g = document.getElementById("gain"); if(!c) return;
+  const c = document.getElementById("combo"); if(!c) return;
   const n = SES.combo || 0;
   c.querySelector("b").textContent = n; c.classList.toggle("on", n>=2); c.classList.toggle("hot", n>=5);
   c.classList.remove("pop"); if(pop && n>=2){ void c.offsetWidth; c.classList.add("pop") }
-  if(g) g.textContent = "獲得 " + SES.xp.toLocaleString();
 }
 function celebrate(gain, crit, re){
   const el = LAST && LAST.el && document.body.contains(LAST.el) ? LAST.el : null;
@@ -646,7 +716,7 @@ function celebrate(gain, crit, re){
   if(re) return;
   if(crit) fxTag(r ? r.left + r.width/2 : x, r ? r.top : y, SES.combo % 5 === 0 ? `${SES.combo}コンボ！` : "会心！");
   if(crit) edgeGlow();
-  if(gain > 0) flyXP(x, y, gain, crit).then(()=>{ hud(false); const g = document.getElementById("gain"); if(g){ g.classList.remove("bump"); void g.offsetWidth; g.classList.add("bump") } });
+  if(gain > 0){ popXP(x, y, gain, crit); sendOrbs(x, y, gain, crit) }
 }
 /* 演出：不正解のバツ印 */
 function batsu(){
@@ -819,7 +889,7 @@ function finish(){
     <button class="ghost" id="back">ホームへ</button></section>`;
   document.getElementById("again").onclick = ()=>start(SES.mode);
   const pr = document.getElementById("promo");
-  if(pr){ const r = pr.getBoundingClientRect(); setTimeout(()=>{ burst(r.left + r.width/2, r.top + r.height/2, 90, true); sndLevel(); edgeGlow(); buzz([20,40,30]) }, 250) }
+  if(pr && after.lv > SES.hudLv){ const r = pr.getBoundingClientRect(); setTimeout(()=>{ burst(r.left + r.width/2, r.top + r.height/2, 90, true); sndLevel(); edgeGlow(); buzz([20,40,30]) }, 250) }
   document.getElementById("back").onclick = home;
 }
 
