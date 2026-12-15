@@ -112,6 +112,41 @@ h1,h2{font-family:var(--display);text-wrap:balance;margin:0}
 .subj b{font-family:var(--display);font-size:1.35rem}
 #subj{border-color:var(--ai);color:var(--ai);font-weight:700}
 .ucheck.era span{font-family:var(--body);font-size:.85rem;font-weight:700;min-width:0;padding:6px 10px}
+/* 正解の演出 */
+h2{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px}
+.hudbox{margin-left:auto;display:flex;align-items:center;gap:10px;font-family:var(--body)}
+.combo{display:flex;align-items:baseline;gap:3px;font-family:var(--display);font-weight:800;line-height:1;opacity:0;transition:opacity .2s}
+.combo.on{opacity:1}
+.combo b{font-size:1.5rem;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#e8b33a,#c8402c);-webkit-background-clip:text;background-clip:text;color:transparent}
+.combo small{font-size:.6rem;letter-spacing:.12em;color:#c8402c}
+.combo.pop b{display:inline-block;animation:cpop .45s cubic-bezier(.2,1.8,.4,1)}
+@keyframes cpop{0%{transform:scale(.4)}60%{transform:scale(1.4)}100%{transform:none}}
+.combo.hot b{filter:drop-shadow(0 0 6px rgba(232,179,58,.9))}
+.gainchip{font-size:.8rem;font-weight:700;color:var(--ok);background:var(--okbg);border-radius:99px;padding:2px 10px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gainchip.bump{animation:bump .35s cubic-bezier(.2,1.8,.4,1)}
+@keyframes bump{50%{transform:scale(1.18)}}
+.hit{position:relative;animation:okpop .5s cubic-bezier(.2,1.7,.4,1);z-index:2}
+@keyframes okpop{0%{transform:scale(.97)}45%{transform:scale(1.06)}100%{transform:none}}
+.pin.hit{animation:none}
+.hit::before{content:"";position:absolute;inset:-2px;border-radius:inherit;border:3px solid #1f7a4d;animation:wave .6s ease-out forwards;pointer-events:none}
+.hit.crit::before{border-color:#e8b33a}
+@keyframes wave{from{opacity:.9;transform:scale(1)}to{opacity:0;transform:scale(1.12,1.5)}}
+.choice.ok.crit{border-color:#e8b33a;background:linear-gradient(90deg,#fff6dc,#fff,#fff6dc);color:#18233a;box-shadow:0 0 0 3px rgba(232,179,58,.35),0 8px 24px rgba(232,179,58,.35)}
+.check{position:absolute;right:14px;top:50%;width:26px;height:26px;transform:translateY(-50%)}
+.check path{fill:none;stroke:#1f7a4d;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:30;stroke-dashoffset:30;animation:draw .35s .08s ease-out forwards}
+.crit .check path{stroke:#b8860b}
+@keyframes draw{to{stroke-dashoffset:0}}
+.choice.ng{animation:shake .35s}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.float{position:fixed;left:0;top:0;z-index:60;pointer-events:none;font-family:var(--display);font-weight:800;font-size:1.5rem;color:#1f7a4d;text-shadow:0 2px 0 #fff,0 0 12px rgba(255,255,255,.9);will-change:transform,opacity}
+.float.crit{color:#b8860b;font-size:1.9rem}
+.fxtag{position:fixed;z-index:61;pointer-events:none;font-family:var(--display);font-weight:800;font-size:1.05rem;color:#fff;background:linear-gradient(90deg,#c8402c,#e8b33a);padding:2px 12px;border-radius:99px;box-shadow:0 4px 14px rgba(200,64,44,.4);animation:fxtag .9s cubic-bezier(.2,1.6,.4,1) forwards;white-space:nowrap}
+@keyframes fxtag{0%{transform:translate(-50%,0) scale(.3);opacity:0}25%{transform:translate(-50%,-14px) scale(1.15);opacity:1}75%{opacity:1}100%{transform:translate(-50%,-30px) scale(1);opacity:0}}
+#edge{position:fixed;inset:0;pointer-events:none;z-index:49;opacity:0}
+#edge.go{animation:edge .8s ease-out}
+@keyframes edge{0%{opacity:1;box-shadow:inset 0 0 80px 16px rgba(232,179,58,.75)}100%{opacity:0;box-shadow:inset 0 0 40px 0 rgba(232,179,58,0)}}
+.promo{animation:stamp .6s cubic-bezier(.2,1.6,.4,1)!important}
+@keyframes stamp{0%{transform:scale(2.2) rotate(-12deg);opacity:0}55%{transform:scale(.94) rotate(2deg);opacity:1}100%{transform:none}}
 .trap{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:.85rem;color:var(--muted)}
 .fb.ok strong{color:var(--ok)} .fb.ng strong{color:var(--ng)}
 .primary{background:var(--ai);color:var(--surface);border:none;border-radius:12px;padding:14px;font-weight:700;font-size:1.05rem;width:100%}
@@ -165,6 +200,7 @@ textarea{width:100%;font:inherit;font-size:.8rem;border:1px solid var(--line);bo
 </head>
 <body>
 <main id="app" aria-live="polite"></main>
+<div id="edge" aria-hidden="true"></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 <script>
 (async function(){
@@ -353,6 +389,12 @@ const streakNow = () => (S.lastDay===new Date().toDateString() || S.lastDay===ne
 const app = document.getElementById("app");
 const FONT = [ { label:"標準", size:"100%" }, { label:"大", size:"140%" }, { label:"特大", size:"180%" } ];
 function applyFont(){ document.documentElement.style.fontSize = FONT[S.font||0].size }
+const soundBtn = () => `<button class="ghost fontbtn" data-sound aria-pressed="${S.sound!==false}">${S.sound!==false?"音あり":"音なし"}</button>`;
+document.addEventListener("click", e=>{
+  const b = e.target.closest("[data-sound]"); if(!b) return;
+  S.sound = S.sound === false; save(); if(S.sound) ac();
+  document.querySelectorAll("[data-sound]").forEach(x=>{ x.outerHTML = soundBtn() });
+});
 const fontBtn = () => `<button class="ghost fontbtn" data-font aria-label="文字の大きさを切り替える（いまは${FONT[S.font||0].label}）">文字：${FONT[S.font||0].label}</button>`;
 document.addEventListener("click", e=>{
   const b = e.target.closest("[data-font]"); if(!b) return;
@@ -417,7 +459,7 @@ function home(){
       <span class="stat">問題数 <b>${ids.length}</b></span>
       ${ms?`<span class="stat">達成度 <i class="lv ${ms.cls}">${ms.label}</i></span>`:""}</button>`}).join("")}
   </section>
-  <div class="row"><button class="ghost" id="coll">称号コレクション</button><button class="ghost" id="move">引き継ぎ</button>${fontBtn()}</div>
+  <div class="row"><button class="ghost" id="coll">称号コレクション</button><button class="ghost" id="move">引き継ぎ</button>${soundBtn()}${fontBtn()}</div>
   <p class="muted">収録：${/講$/.test(DATA.units[0]) ? `第${DATA.units[0].replace("講","")}〜${DATA.units[DATA.units.length-1]}` : `${DATA.units[0]}〜${DATA.units[DATA.units.length-1]}`}。記録はこの端末のブラウザに保存されます。</p>`;
   const sb = document.getElementById("subj"); if(sb) sb.onclick = ()=>switchSubject(sb.dataset.to);
   app.querySelectorAll("[data-mode]").forEach(b=>b.onclick=()=>start(b.dataset.mode));
@@ -451,8 +493,9 @@ function header(){
   const it = SES.qs[SES.i];
   return `<div class="qhead"><button class="ghost" id="quit">やめる</button>
   <div class="prog bar"><i style="width:${SES.i/SES.qs.length*100}%"></i></div>
-  <span>${SES.i+1}/${SES.qs.length}</span>${fontBtn()}</div>
-  <h2>${esc(sesTitle())}${isRetry()?`<span class="retry">もう一度</span>`:""}</h2>`;
+  <span>${SES.i+1}/${SES.qs.length}</span>${soundBtn()}${fontBtn()}</div>
+  <h2>${esc(sesTitle())}${isRetry()?`<span class="retry">もう一度</span>`:""}
+    <span class="hudbox"><span class="combo ${(SES.combo||0)>=2?"on":""} ${(SES.combo||0)>=5?"hot":""}" id="combo"><b>${SES.combo||0}</b><small>COMBO</small></span><span class="gainchip" id="gain">獲得 ${SES.xp.toLocaleString()}</span></span></h2>`;
 }
 // 途中でやめても、それまでの経験値は受け取れる
 function bindQuit(){ document.getElementById("quit").onclick = ()=>{ clearTimer(); save(); SES.answered ? finish() : home() } }
@@ -476,46 +519,134 @@ function settle(id, learned){
   if(!learned) SES.retry.push(it);
   return xp;
 }
-function award(xp, ok){ SES.xp += xp; if(ok && !isRetry()) SES.correct++; ok ? cracker() : batsu(); }
-function okLabel(xp){ return isRetry() ? "正解" : `正解　+${xp}` }
+function award(xp, ok){
+  const re = isRetry(); let gain = xp, crit = false;
+  if(ok && !re){
+    SES.combo = (SES.combo || 0) + 1;
+    crit = Math.random() < 1/7 || SES.combo % 5 === 0;     // ときどき会心（5コンボごとは必ず）
+    if(xp > 0) gain = (crit ? xp*2 : xp) + Math.min(SES.combo-1, 9)*10;   // 会心は2倍、コンボで少し上乗せ
+  } else if(!re) SES.combo = 0;
+  SES.lastGain = gain; SES.xp += gain; if(ok && !re) SES.correct++;
+  hud(ok && !re);
+  if(ok) celebrate(gain, crit, re); else { batsu(); sndWrong(); buzz(40) }
+}
+function okLabel(){ return isRetry() ? "正解" : `正解　+${SES.lastGain}` }
 
-/* 演出：左右の下からクラッカー */
+/* ---------- 正解の演出 ----------
+   押したボタンが弾み、指先から桜の花びらと金の星がはじけ、経験値が上の数字に飛んでいく。
+   コンボが続くほど豪華になり、ときどき「会心」で経験値2倍。演出は約1秒で消え、タップは邪魔しない */
 const REDUCED = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+let LAST = null;   // 最後にタップした場所とボタン
+document.addEventListener("pointerdown", e=>{ LAST = { x:e.clientX, y:e.clientY, el:e.target.closest && e.target.closest("button") } }, true);
+document.addEventListener("keydown", e=>{ if(e.key==="Enter"||e.key===" "){ const el = document.activeElement; if(el && el.tagName==="BUTTON"){ const r = el.getBoundingClientRect(); LAST = { x:r.left+r.width/2, y:r.top+r.height/2, el } } } }, true);
+
+// 音：コンボが伸びるほど音階が上がる（ペンタトニックなので、どこまで上がっても耳ざわりにならない）
+let AC = null;
+function ac(){ if(!AC){ try{ AC = new (window.AudioContext||window.webkitAudioContext)() }catch(e){} } if(AC && AC.state==="suspended") AC.resume(); return AC }
+const soundOn = () => S.sound !== false;
+const PENTA = [0,2,4,7,9];
+const noteFreq = step => 523.25 * Math.pow(2, (Math.floor(step/5)*12 + PENTA[step%5]) / 12);
+function bell(freq, t0, dur=.5, vol=.18){
+  const c = ac(); if(!c || !soundOn()) return;
+  const g = c.createGain(); g.connect(c.destination);
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0+.008); g.gain.exponentialRampToValueAtTime(.0008, t0+dur);
+  for(const [mul, type, v] of [[1,"sine",1],[2,"sine",.35],[3.01,"triangle",.12]]){
+    const o = c.createOscillator(), og = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq*mul, t0); og.gain.value = v;
+    o.connect(og); og.connect(g); o.start(t0); o.stop(t0+dur+.05);
+  }
+}
+function sndCorrect(combo, crit){
+  const c = ac(); if(!c || !soundOn()) return; const t = c.currentTime, s = Math.min(combo, 14);
+  bell(noteFreq(s), t, .45); bell(noteFreq(s+2), t+.07, .55, .15);
+  if(crit) [4,5,7,9].forEach((k,i)=>bell(noteFreq(s+k), t+.14+i*.06, .6, .12));
+}
+function sndLevel(){ const c = ac(); if(!c || !soundOn()) return; const t = c.currentTime; [0,2,4,5,7,10].forEach((k,i)=>bell(noteFreq(5+k), t+i*.08, .8, .14)) }
+function sndWrong(){
+  const c = ac(); if(!c || !soundOn()) return; const t = c.currentTime;
+  const o = c.createOscillator(), g = c.createGain(); o.type = "sine";
+  o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(140, t+.25);
+  g.gain.setValueAtTime(.12, t); g.gain.exponentialRampToValueAtTime(.001, t+.3);
+  o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+.32);
+}
+const buzz = p => { try{ navigator.vibrate && navigator.vibrate(p) }catch(e){} };
+
+// 粒：桜の花びらと金の星
 let fxParts = [], fxRun = false;
-function cracker(){
-  if(REDUCED) return;
-  const cv = document.getElementById("fx"), dpr = window.devicePixelRatio || 1;
-  cv.width = innerWidth*dpr; cv.height = innerHeight*dpr;
-  const COLORS = ["#c8402c","#22386b","#e8b33a","#1f9a5f","#ffffff","#e86fa3"];
-  const W = innerWidth, H = innerHeight;
-  for(const side of [0,1]){
-    for(let k=0;k<70;k++){
-      // 画面の上の方（問題文や選択肢のあたり）まで届くように、到達する高さから打ち上げの速さを決める
-      const top = H*(0.05 + Math.random()*0.45);           // 紙吹雪がいちばん高く上がる位置（画面の上から）
-      const vy = -launchSpeed(H*0.92 - top);
-      const vx = (side ? -1 : 1) * W*(0.12 + Math.random()*0.42)/45;   // 画面の中央あたりまで広がる
-      fxParts.push({ x: side ? W+5 : -5, y: H*0.92, vx, vy,
-        w: 5+Math.random()*6, h: 3+Math.random()*5, r: Math.random()*6, vr: (Math.random()-.5)*.4,
-        c: COLORS[k%COLORS.length], life: 0 });
-    }
+function fxCanvas(){ const cv = document.getElementById("fx"), d = window.devicePixelRatio || 1;
+  if(cv.width !== innerWidth*d || cv.height !== innerHeight*d){ cv.width = innerWidth*d; cv.height = innerHeight*d } return cv }
+function burst(x, y, n, crit){
+  if(REDUCED) return; fxCanvas();
+  const cols = crit ? ["#e8b33a","#f6d77a","#ffffff","#c8402c"] : ["#f4a6b8","#f7c4d0","#ffffff","#e8b33a","#c8402c"];
+  for(let i=0;i<n;i++){
+    const a = Math.random()*Math.PI*2, sp = 3.5 + Math.random()*(crit?10:7.5), star = Math.random() < (crit?.5:.28);
+    fxParts.push({ x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 2.4, r: star ? 5+Math.random()*4 : 9+Math.random()*7,
+      rot:Math.random()*6, vr:(Math.random()-.5)*.3, c:cols[i%cols.length], star, life:0, max:44+Math.random()*28, sway:Math.random()*6 });
   }
   if(!fxRun){ fxRun = true; requestAnimationFrame(fxTick) }
 }
-// 重力と空気抵抗のもとで、高さ h まで上がる初速を求める
-function peakOf(v){ let y=0, vy=-v, m=0; for(let i=0;i<400;i++){ vy+=0.32; vy*=0.985; y+=vy; if(y<m) m=y; if(vy>0) break } return -m }
-function launchSpeed(h){ let lo=2, hi=90; for(let i=0;i<18;i++){ const mid=(lo+hi)/2; if(peakOf(mid)<h) lo=mid; else hi=mid } return hi }
 function fxTick(){
-  const cv = document.getElementById("fx"), ctx = cv.getContext("2d"), dpr = window.devicePixelRatio || 1;
-  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,innerWidth,innerHeight);
-  fxParts = fxParts.filter(p => p.life < 190 && p.y < innerHeight + 40);
+  const cv = fxCanvas(), ctx = cv.getContext("2d"), d = window.devicePixelRatio || 1;
+  ctx.setTransform(d,0,0,d,0,0); ctx.clearRect(0,0,innerWidth,innerHeight);
+  fxParts = fxParts.filter(p=>p.life < p.max);
   for(const p of fxParts){
-    p.life++; p.vy += 0.32; p.vx *= 0.985; p.vy *= 0.985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
-    ctx.save(); ctx.globalAlpha = p.life < 120 ? 1 : Math.max(0, 1 - (p.life-120)/70);
-    ctx.translate(p.x,p.y); ctx.rotate(p.r); ctx.fillStyle = p.c;
-    ctx.fillRect(-p.w/2,-p.h/2,p.w,p.h*Math.abs(Math.cos(p.life*0.2))+1); ctx.restore();
+    p.life++; p.vx *= .93; p.vy = p.vy*.93 + .22; p.x += p.vx + Math.sin((p.life+p.sway)*.25)*.7; p.y += p.vy; p.rot += p.vr;
+    const k = p.life/p.max; ctx.save(); ctx.globalAlpha = k<.6 ? 1 : 1-(k-.6)/.4;
+    ctx.translate(p.x,p.y); ctx.rotate(p.rot); ctx.fillStyle = p.c;
+    if(p.star){ ctx.shadowColor = p.c; ctx.shadowBlur = 10; const r = p.r*(1+.4*Math.sin(p.life*.5));
+      ctx.beginPath(); for(let i=0;i<8;i++){ const a=i*Math.PI/4, rr = i%2 ? r*.38 : r; ctx.lineTo(Math.cos(a)*rr, Math.sin(a)*rr) } ctx.closePath(); ctx.fill() }
+    else { const r = p.r; ctx.scale(1, Math.abs(Math.cos(p.life*.18))*.7+.3);
+      ctx.beginPath(); ctx.moveTo(0,-r); ctx.bezierCurveTo(r*.9,-r*.6, r*.7,r*.6, 0,r); ctx.bezierCurveTo(-r*.7,r*.6,-r*.9,-r*.6,0,-r);
+      ctx.moveTo(0,-r); ctx.lineTo(-r*.18,-r*.75); ctx.lineTo(r*.18,-r*.75); ctx.closePath(); ctx.fill() }
+    ctx.restore();
   }
-  if(fxParts.length) requestAnimationFrame(fxTick);
-  else { fxRun = false; ctx.clearRect(0,0,innerWidth,innerHeight) }
+  if(fxParts.length) requestAnimationFrame(fxTick); else { fxRun = false; ctx.clearRect(0,0,innerWidth,innerHeight) }
+}
+// 経験値の数字が、押したところから上の「獲得」の数字へ飛んでいく
+function flyXP(x0, y0, amount, crit){
+  const chip = document.getElementById("gain");
+  if(!chip || REDUCED) return Promise.resolve();
+  const t = chip.getBoundingClientRect(), x1 = t.left + t.width/2 - 20, y1 = t.top - 4;
+  const el = document.createElement("div"); el.className = "float" + (crit?" crit":""); el.textContent = "+" + amount;
+  document.body.appendChild(el);
+  return new Promise(res=>{
+    const t0 = performance.now(), D = 620;
+    (function step(now){
+      const k = Math.min(1,(now-t0)/D), e = k<.25 ? 0 : (k-.25)/.75, ee = e*e*(3-2*e);
+      const pop = k<.25 ? 1 + .35*Math.sin(k/.25*Math.PI) : 1 - .45*ee;
+      const x = x0 + (x1-x0)*ee, y = y0 - 30 + (y1-y0+30)*ee - Math.sin(ee*Math.PI)*50 - (k<.25 ? k*40 : 10);
+      el.style.transform = `translate(${x}px,${y}px) scale(${pop})`; el.style.opacity = k>.9 ? (1-k)*10 : 1;
+      if(k<1) requestAnimationFrame(step); else { el.remove(); res() }
+    })(t0);
+  });
+}
+function fxTag(x, y, text){
+  const el = document.createElement("div"); el.className = "fxtag"; el.textContent = text;
+  el.style.left = x+"px"; el.style.top = (y-30)+"px"; document.body.appendChild(el); setTimeout(()=>el.remove(), 950);
+}
+function edgeGlow(){ const e = document.getElementById("edge"); if(!e) return; e.classList.remove("go"); void e.offsetWidth; e.classList.add("go") }
+function hud(pop){
+  const c = document.getElementById("combo"), g = document.getElementById("gain"); if(!c) return;
+  const n = SES.combo || 0;
+  c.querySelector("b").textContent = n; c.classList.toggle("on", n>=2); c.classList.toggle("hot", n>=5);
+  c.classList.remove("pop"); if(pop && n>=2){ void c.offsetWidth; c.classList.add("pop") }
+  if(g) g.textContent = "獲得 " + SES.xp.toLocaleString();
+}
+function celebrate(gain, crit, re){
+  const el = LAST && LAST.el && document.body.contains(LAST.el) ? LAST.el : null;
+  const r = el ? el.getBoundingClientRect() : null;
+  const x = LAST ? LAST.x : (r ? r.left + r.width/2 : innerWidth/2), y = LAST ? LAST.y : (r ? r.top + r.height/2 : innerHeight/2);
+  if(el){
+    el.classList.add("hit"); if(crit) el.classList.add("crit");
+    if(el.matches(".choice") && !el.closest(".tf")) el.insertAdjacentHTML("beforeend", `<svg class="check" viewBox="0 0 26 26" aria-hidden="true"><path d="M5 14 L11 20 L21 7"/></svg>`);
+  }
+  const n = re ? 22 : Math.min(26 + SES.combo*6, 80) + (crit ? 40 : 0);
+  burst(x, y, n, crit);
+  sndCorrect(re ? 0 : SES.combo, crit); buzz(crit ? [12,40,18] : 14);
+  if(re) return;
+  if(crit) fxTag(r ? r.left + r.width/2 : x, r ? r.top : y, SES.combo % 5 === 0 ? `${SES.combo}コンボ！` : "会心！");
+  if(crit) edgeGlow();
+  if(gain > 0) flyXP(x, y, gain, crit).then(()=>{ hud(false); const g = document.getElementById("gain"); if(g){ g.classList.remove("bump"); void g.offsetWidth; g.classList.add("bump") } });
 }
 /* 演出：不正解のバツ印 */
 function batsu(){
@@ -576,7 +707,7 @@ function qRengo(t){
     settle("R:"+t.id, learned);
     const xp = ok && !re ? PTS[shown-1] : 0;
     award(xp, ok); markChoices(t.term, b.dataset.ans);
-    const msg = !ok ? "お手つき　0点" : re ? `正解　ヒント${shown}つ` : `正解　ヒント${shown}つで +${xp}`;
+    const msg = !ok ? "お手つき　0点" : re ? `正解　ヒント${shown}つ` : `正解　ヒント${shown}つで +${SES.lastGain}`;
     document.getElementById("after").innerHTML = `<div class="fb ${ok?"ok":"ng"}"><strong>${msg}</strong>${ok&&!learned&&!re?`<div class="muted">ヒント4まで見たので、あとでもう一度出ます</div>`:""}${esc(t.term)}：${esc(DATA.near ? (t.significance||t.meaning) : t.meaning)}${trapLine(t)}</div>${nextBtn()}`;
     bindNext(); save();
   });
@@ -678,7 +809,7 @@ function finish(){
   app.innerHTML = `<section class="result">
     <h2>${esc(sesTitle())}　おつかれさま</h2>
     <div class="card"><div class="big">${SES.correct}<small style="font-size:1.2rem">/${SES.answered}</small></div><div class="muted">正解</div></div>
-    ${after.lv>before.lv?`<div class="promo">${esc(after.name)}に昇進！</div>`:""}
+    ${after.lv>before.lv?`<div class="promo" id="promo">${esc(after.name)}に昇進！</div>`:""}
     <div class="card list">
       <div><span>問題の経験値</span><b>+${SES.xp}</b></div>
       ${bonus?`<div><span>連続${S.streak}日ボーナス</span><b>+${bonus}</b></div>`:""}
@@ -687,6 +818,8 @@ function finish(){
     <button class="primary" id="again">もう一回</button>
     <button class="ghost" id="back">ホームへ</button></section>`;
   document.getElementById("again").onclick = ()=>start(SES.mode);
+  const pr = document.getElementById("promo");
+  if(pr){ const r = pr.getBoundingClientRect(); setTimeout(()=>{ burst(r.left + r.width/2, r.top + r.height/2, 90, true); sndLevel(); edgeGlow(); buzz([20,40,30]) }, 250) }
   document.getElementById("back").onclick = home;
 }
 
